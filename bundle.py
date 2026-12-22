@@ -26,7 +26,7 @@ fallback="""<script>
 })();
 </script>"""
 html=read('index.html').split('<link')[0]+'<style>'+css+'</style><body>'+read('index.html').split('<body>')[1].split('<script')[0]+fallback+'<script type=module>'+js+'</script><!--'+read('fonts/OFL.txt')+'--></body></html>'
-Path('Hearth-and-Horde-v0.25.0.html').write_text(html)
+Path('Hearth-and-Horde-v0.26.0.html').write_text(html)
 trial=html.replace('localStorage["hh" + k]', 'localStorage["hhTrial24" + k]')
 trial=trial.replace('function home() {',Path('trial.js').read_text()+'\nfunction home() {')
 trial=trial.replace('Raise a ruined village. Survive the woods that swallowed it.', 'Ritual trials · Separate practice save')

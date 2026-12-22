@@ -3,7 +3,7 @@ from subprocess import run
 import tempfile
 from sys import executable
 run([executable,'bundle.py'],check=True)
-src=Path('Hearth-and-Horde-v0.25.0.html').read_text().split('<script type=module>')[1].split('</script>')[0]
+src=Path('Hearth-and-Horde-v0.26.0.html').read_text().split('<script type=module>')[1].split('</script>')[0]
 tmp=tempfile.TemporaryDirectory()
 test=Path(tmp.name)/'game.mjs'
 head="""
@@ -60,14 +60,56 @@ assert(ui.innerHTML.includes('Blow horn'))
 actions[0]();assert.equal(h.horn,3)
 for(let n=0;n<190&&!ui.firstChild;n++)step(.016)
 assert(!trip);actions[0]();assert.equal(s.q,3)
-hall('inn');actions[1]();assert(s.b.inn);assert.equal(s.hero,'ranger');assert(ui.innerHTML.includes('Ranger unlocked'));assert.equal(gatesFor('forest').length,3)
+hall('inn');actions[1]();assert(s.b.inn);assert.equal(s.hero,'wanderer');assert(ui.innerHTML.includes('lost weapons'));assert.equal(gatesFor('forest').length,0)
+function recoverWeapons(choice){
+  prepare('forest');actions[1]()
+  assert.equal(h.companion,null)
+  assert.deepEqual(h.weapons,{stick:1})
+  for(const [i,site] of weaponCamps.entries()){
+    assert.equal(s.cacheIndex,i)
+    assert.equal(h.waypoint.x,site.x)
+    Object.assign(h,{x:site.x,y:site.y})
+    const guards=enemies.filter(e=>e.camp?.cacheIndex===i)
+    assert.equal(guards.length,site.guards.length)
+    for(let j=0;j<90;j++)collect(.02)
+    assert.equal(s.cacheIndex,i)
+    for(const e of guards)hit(e,{dmg:2000})
+    for(let j=0;j<80;j++)collect(.02)
+    assert.equal(s.cacheIndex,i+1)
+    save();resume();render();updateHud()
+    if(i===0){
+      finish(true);resume();start('forest',[])
+      assert.equal(s.cacheIndex,1)
+      assert(!enemies.some(e=>e.camp?.cacheIndex===0))
+    }
+  }
+  finish(false);resume();assert(ui.innerHTML.includes('Choose your weapon'))
+  actions[choice]()
+  assert.equal(s.hero,choice===0?'warrior':'ranger')
+  assert.equal(gatesFor('forest').length,3)
+  assert(!searching())
+}
+recoverWeapons(0)
+assert(!s.heroes.ranger)
+start('forest',[])
+enemies=[];h.hp=50;h.stats.crit=0
+const front=spawn('boar',0,1),rear=spawn('boar',Math.PI,1)
+front.hp=rear.hp=300
+for(let i=0;i<3;i++)meleeSwing(weapon('sword'),0)
+assert.equal(h.hp,53);assert(rear.hp<300)
+h.counterUntil=h.t+2
+const hp=rear.hp
+meleeSwing(weapon('sword'),Math.PI)
+assert(hp-rear.hp>20)
+finish(false);resume()
+console.log('Guarded caches, defeat checkpoint, return, Warrior sweep and counter passed')
 assert(can(D.skewer.cost))
 hall('inn');actions[0]();actions[1]();clock+=.72;craftInput.tick();craftInput.key()
 assert.equal(s.pantry[0].k,'skewer')
 actions[0]();actions[1]();assert.equal(s.stats.fed,1)
 console.log('Rescue, reload, harvest, pause, horn, Inn and first order passed')
 s.items={wood:80,stone:60,herb:15,berry:12,jelly:12,mushroom:12}
-s.b.forge=1;check();alchemist();actions[1]();assert(s.alchemyBuilt)
+s.b.forge=1;check();assert(s.heroes.ranger);alchemist();actions[1]();assert(s.alchemyBuilt)
 render()
 for(const id of keys(elixirs)){
  alchemist(id);actions[5]();
@@ -256,8 +298,18 @@ for(const [idx,sex] of [[1,'male'],[2,'female']]){
  const previous=JSON.stringify(s.growth)
  finish(true);resume();assert.equal(JSON.stringify(s.growth),previous)
  s.items.wood=20;s.items.stone=8;s.rescued=['marta'];check();hall('inn');actions[1]()
+ recoverWeapons(1)
  assert.equal(s.hero,'ranger');assert.equal(s.sex,sex)
+ assert(!s.heroes.warrior)
  start('forest',[]);assert.deepEqual(h.weapons,{bow:1})
+ enemies=[];pets=[];h.companion=null;h.stats.crit=0;h.weapons.bow=4
+ const close=spawn('boar',0,1.5)
+ close.hp=200
+ attack(.01)
+ assert.equal(shots.length,3)
+ assert.equal(new Set(shots.map(b=>b.seen)).size,1)
+ for(let f=0;f<20;f++)attack(.01)
+ assert(Math.abs(200-close.hp-(weapon('bow').dmg+s.growth.atk)*.7*(1+h.stats.might))<.001)
  for(let i=0;i<10;i++)hit(spawn('slime',0,1),{dmg:1000})
  assert(s.growth.lv>1&&s.growth.hp>0&&s.growth.atk>0)
  const fresh={...s.growth}

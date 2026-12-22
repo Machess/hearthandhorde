@@ -1,4 +1,14 @@
-# Hearth & Horde • Wanderer 0.25.0
+# Hearth & Horde • Wanderer 0.26.0
+
+## 0.26 · Lost weapons and phone testing
+
+- [x] Add three guarded camps between the Inn and portals. Save each cleared chest and show the next one on the map.
+- [x] Give the stick a third-swing shove. Keep pets back during the search.
+- [x] Offer Warrior and Ranger together at home. Restore the second kit at the Blacksmith.
+- [x] Add a Warrior sweep, healing and a block counter. Reduce point-blank bow damage and apply each volley once per target.
+- [x] Add a desktop phone setup page with QR codes by adapter, preferred network ordering and connection logging.
+- [x] Test search checkpoints, both kit choices, third strikes, counters, arrow overlap and QR decoding in a simulated network.
+- [ ] Confirm iPhone access on a physical home network and compare player clear times for both professions.
 
 ## Phase 1 · Character foundations
 
@@ -7,7 +17,7 @@
 - [x] Award health or attack on every kill, protect against long streaks and grant both for a first boss victory.
 - [x] Keep permanent hero level, health and damage through defeat, reloading and profession changes.
 - [x] Reduce gains against weak enemies using the highest level and equipment score taken on an expedition.
-- [x] Have Marta give the hero a bow and cloak at the Inn. Switch to Ranger with matching artwork.
+- [x] Have Marta reveal the lost weapons. Award a choice of professions after retrieving the chest.
 - [x] Migrate legacy saves on the same browser origin and preserve unlocked professions.
 
 ## Phase 2 · Difficulty and exploration

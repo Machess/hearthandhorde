@@ -7,7 +7,7 @@ with sync_playwright() as pw:
  p.on('pageerror',lambda e:print(str(e)[:130]))
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
- for build in ['v0.25.0','Ritual-Trials']:
+ for build in ['v0.26.0','Ritual-Trials']:
   p.goto(Path('Hearth-and-Horde-'+build+'.html').resolve().as_uri())
   p.get_by_text('New game',exact=True).click()
   p.get_by_text('Female',exact=True).tap()

@@ -1,6 +1,6 @@
-# Hearth & Horde · Wanderer 0.25.0
+# Hearth & Horde · Wanderer 0.26.0
 
-Choose a male or female Wanderer. Take the brass key, free Marta, collect 20 wood and 8 stone, then sound the horn. Rebuilding the Inn automatically equips a hunting bow and unlocks the Ranger.
+Choose a male or female Wanderer. Take the brass key, free Marta, collect 20 wood and 8 stone, then sound the horn. After restoring the Inn, follow the gold diamond through Birch Camp, Wolf Den and Old Watch. Defeat the guards, then stand by each chest. Finds survive defeat. Return home to choose a weapon. The Blacksmith restores the second kit.
 
 Permanent hero growth carries across professions. Red sparks increase health and gold sparks increase primary attack damage. Fractions accumulate immediately. Hero level, class mastery and temporary expedition gifts are separate. Check your Pack or the post-trip report to see the difference. The compass shows the local threat level beside exploration coverage.
 
@@ -21,7 +21,7 @@ Combat now uses painted projectiles, sword trails and elemental impacts. Set Qua
 
 Extract the project, open its folder in VS Code and open Terminal → New Terminal. Use Node 16 or newer and run `npm start`. The server uses the bundled QR utility and needs no package installation. Open http://localhost:5173. Stop with Ctrl+C.
 
-For phone play, connect to the same Wi-Fi and scan the terminal QR code or open the LAN URL. The QR code appears when Node can enumerate a LAN IPv4 interface. Allow local connections on port 5173. On iPhone use Safari → Share → Add to Home Screen. For offline installation on a phone serve the contents of www over HTTPS. A plain HTTP LAN address is for online testing. On localhost or HTTPS load once, wait for the worker to install, then reload and test in airplane mode. Increment the cache version in www/sw.js with every release and update its file list whenever you add assets.
+For phone play, open http://localhost:5173/phone on your PC. Scan the QR code for the active Wi-Fi or Ethernet adapter. Use the same home network on both devices. Keep the terminal running. It logs incoming game requests. If Safari cannot connect, verify that Windows allows Node.js on the private home network and check for guest Wi-Fi or VPN isolation. On iPhone use Safari → Share → Add to Home Screen. For offline installation on a phone serve the contents of www over HTTPS. A plain HTTP LAN address is for online testing. On localhost or HTTPS load once, wait for the worker to install, then reload and test in airplane mode. Increment the cache version in www/sw.js with every release and update its file list whenever you add assets.
 
 Storage is local to each browser and origin. The standalone HTML and the server version have independent saves. Private browsing or clearing site data can remove progress. Starting over replaces your save once you select a hero.
 

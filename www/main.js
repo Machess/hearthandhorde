@@ -202,6 +202,8 @@ function home() {
       s ? "" : "gold",
     ) +
     btn("Settings", () => settings(home)) +
+    (typeof location!=='undefined' && ['localhost','127.0.0.1'].includes(location.hostname) && location.port==='5173'
+      ? '<a class="phoneLink" href="/phone" target="_blank" rel="noopener">Play on phone</a>' : '') +
     "</header>";
 }
 function portrait(k,sex=s?.sex){
@@ -245,7 +247,7 @@ function choose(){
             save();
             resume();
 
- })).join('')+'</div>'+row('Wanderer · 75 HP · 5 damage'+sub('A wooden stick and a long road ahead. Rescue Marta and rebuild the Inn to earn your first bow.')),home)
+ })).join('')+'</div>'+row('Wanderer · 75 HP · 5 damage'+sub('A wooden stick and a long road ahead. Rescue Marta, rebuild the Inn and hunt for the lost weapons.')),home)
 }
 function settings(close) {
   sheet(
@@ -500,6 +502,69 @@ function villageEvent(){
       })),townHub);
 }
 
+// Only new Wanderers receive the search. Existing heroes retain their unlocks.
+const weaponCamps = [
+  {name:'Birch Camp', x:13, y:-9, guards:['slime','slime','twigling'], find:'A torn map', hint:'Follow the wolf tracks west.'},
+  {name:'Wolf Den', x:-19, y:-17, guards:['wolf','twigling','slime'], find:'An iron key', hint:'The lockbox lies south, by the old road.'},
+  {name:'Old Watch', x:-14, y:24, guards:['slime','twigling','boar'], find:'The lost weapons', hint:'Sound the horn and choose your weapon in town.'}
+]
+function searching(){
+  return Number.isInteger(s?.cacheIndex)
+}
+function trailTask(){
+  const site=weaponCamps[s.cacheIndex]
+  if(!site)return trip?'Horn · Bring the weapons home':'Choose your weapon'
+  return site.name+' · '+(s.cacheIndex+1)+'/3'
+}
+function trailIntro(){
+  sheet('The lost weapons',()=>row('“Raiders took our weapons. I found their trail by the birches.”'+sub('Marta · Innkeeper'))+
+    row('Clear three guarded camps with your stick.'+sub('Stand beside each gold chest to search it. Each find is saved. Return to choose a bow or sword and shield.'))+
+    btn('Follow the trail',()=>prepare('forest'),'gold')+
+    btn('Cook a meal',()=>hall('inn'))+btn('Back to town',clear))
+}
+function chooseWeapon(){
+  sheet('Choose your weapon',()=>row('Both weapons survived. Marta can repair one now. Rebuild the Blacksmith to restore the other.')+
+    ['warrior','ranger'].map(k=>{
+      const hero=CLASSES[k]
+      return btn(pic(k)+hero.name+sub(k==='warrior'?'Sword & shield':'Hunting bow')+sub(hero.blurb),()=>{
+        if(!searching()||s.cacheIndex!==weaponCamps.length)return
+        s.hero=k
+        s.heroes[k]={lv:1,xp:0}
+        delete s.cacheIndex
+        clear()
+        check()
+        bars()
+        sheet(hero.name+' unlocked',()=>'<div class="giftBow">'+portrait('wanderer')+portrait(k)+'</div>'+
+          row(hero.blurb+sub('The portals are open. Your level and permanent gains carry over.'))+
+          btn('Return to town',clear,'gold'),null)
+      })
+    }).join(''),null)
+}
+function searchCache(o,dt){
+  if(o.cacheIndex!==s.cacheIndex || dist(h,o)>2.25){
+    o.time=0
+    return
+  }
+  const remaining=enemies.filter(e=>e.camp?.cacheIndex===o.cacheIndex&&e.hp>0).length
+  if(remaining){
+    interaction={name:'Defeat guards · '+remaining+' left',fill:0}
+    return
+  }
+  o.time=(o.time||0)+dt
+  interaction={name:'Searching',fill:o.time/1.2}
+  if(o.time<1.2)return
+  o.done=true
+  const site=weaponCamps[s.cacheIndex]
+  s.cacheIndex++
+  const next=weaponCamps[s.cacheIndex]
+  h.waypoint=next?{x:next.x,y:next.y,size:1}:null
+  heal(h.stats.hp*.32)
+  burst(o,2,'#ffd479')
+  cue('grace')
+  save()
+  say(site.find+' · '+site.hint)
+}
+
 function check() {
   const promotion=settle();
 
@@ -508,8 +573,8 @@ function check() {
     newHeroes = [];
   for (let [k, v] of entries(CLASSES))
     if (
-      !s.heroes[k] &&
-      (keys(B).some((i) => B[i].cls == k && s.b[i]) ||
+      !searching() && !s.heroes[k] &&
+      ((k==='ranger' ? s.b.forge && s.b.inn : keys(B).some(i=>B[i].cls===k&&s.b[i])) ||
         (k == "druid" && s.b.garden && s.stats.plants >= 60) ||
         (k == "priest" && s.stats.fed >= 15))
     ) {
@@ -566,6 +631,7 @@ function resume() {
   lookX=lookY=footPhase=strideAngle=0;motion=false;facing=1;
   generate();
   bars();
+  if(!trip && s.cacheIndex===weaponCamps.length)return chooseWeapon()
   if(!trip)homecoming()
 }
 function pause() {
@@ -947,6 +1013,7 @@ function mealPay(id,q){
 }
 
 function hall(k,manage=false) {
+  if(k==='forge'&&searching())return trailIntro()
   if(!s.b.inn&&!s.b[k]&&(k==='forge'||k==='inn'&&!s.rescued.length))
     return sheet(B[k].name+' ruins',()=>row(!s.rescued.length?'Our cook Marta is stranded west of the Forest Valley trail. Rescue her first, then restore the Inn.':'Restore the Inn first so the villagers have a place to sleep.')+btn('Travel to Forest Valley',()=>prepare('forest'),'gold'));
 
@@ -974,10 +1041,7 @@ function hall(k,manage=false) {
               s.b[k]++;
               world.find((x) => x.k == k).built = clock;
               if(k==='inn'&&!lv){
-                if(s.hero==='wanderer'){
-                  s.hero='ranger'
-                  s.heroes.ranger??={lv:1,xp:0}
-                }
+                if(s.hero==='wanderer'&&!s.heroes.ranger)s.cacheIndex=0
                 s.last=Date.now()
                 s.guests.push({name:pick(GUEST_NAMES),k:'skewer'})
                 for(const [item,n] of entries(D.skewer.cost))add(s.items,item,n)
@@ -989,7 +1053,7 @@ function hall(k,manage=false) {
                 4,
                 "#ffe891",
               );
-              if(k==='inn'&&!lv)sheet('Ranger unlocked',()=>'<div class="giftBow">'+portrait('wanderer')+portrait('ranger')+'</div>'+row('“My father hunted these woods. Take his bow. It’s yours now.”'+sub('Marta · Innkeeper'))+row('Hunting bow · 9 base damage'+sub('Your permanent health, damage and hero level carry over.'))+row('The forest portals are open and you can rebuild the Blacksmith. Marta left ingredients for your first capshroom skewer. Tap the waiting guest to cook it.')+btn('Enter the kitchen',()=>hall('inn'),'gold')+btn('Back to town',clear));
+              if(k==='inn'&&!lv&&searching())trailIntro()
               else say(v.gain[lv]);
             },
           )
@@ -1419,7 +1483,7 @@ function litStones(k){
  return log.restored||log.round>1?regionalGates[k]:log.closed
 }
 function heartNearby(){
- return h.journey&&s.b.inn&&!currentGate()&&!h.ritual&&dist(h,center)<7
+ return h.journey&&s.b.inn&&!searching()&&!currentGate()&&!h.ritual&&dist(h,center)<7
 }
 function heartMenu(){
  if(!heartNearby())return
@@ -1748,7 +1812,7 @@ function villageTree(width,height){
 
 const regionalGates={forest:[0,1,2],fen:[3,4,5],pass:[6,7,8]};
 function gatesFor(land) {
-  return s.b.inn ? regionalGates[land] : []
+  return s.b.inn && !searching() ? regionalGates[land] : []
 }
 function radius() {
   return !h.journey?62:h.inside==null?82:34
@@ -1889,8 +1953,18 @@ function buildRegion(put){
     })
     // Append patrols to preserve saved indices of earlier camps.
     if(h.rescueTrail){
-      patrol({x:-9,y:3},['slime'],1,1)
+      patrol({x:-12,y:3},['slime'],1,1)
       patrol({x:-25,y:7},['slime'],1,2)
+    }else if(searching()){
+      weaponCamps.forEach((site,index)=>{
+        const camp={x:site.x,y:site.y,cacheIndex:index}
+        point('chest',site.x,site.y,2.8,{cacheIndex:index,done:index<s.cacheIndex})
+        if(index<s.cacheIndex){
+          zoneCounter+=site.guards.length
+          return
+        }
+        patrol(camp,site.guards,site.guards.length,3.5)
+      })
     }else{
       const groups=[['slime','twigling'],['wolf','boar'],['goblin','slinger'],['skeleton','wisp'],['toad','goblin']]
       for(const [x,y] of [[11,5],[5,20],[-26,-17],[32,-28],[-31,35],[10,59],[-53,-30]]){
@@ -2011,6 +2085,10 @@ function explore(){
     }
   }
   if(h.waypoint&&dist(h,h.waypoint)<3)h.waypoint=null
+  if(searching() && !h.waypoint){
+    const site=weaponCamps[s.cacheIndex]
+    if(site && dist(h,site)>6)h.waypoint={x:site.x,y:site.y,size:1}
+  }
   if(currentGate())return
   for(const i of gatesFor(h.land)){
     if(!log.found.includes(i)&&dist(h,portals[i])<14){
@@ -2107,7 +2185,9 @@ function drawSurvey(el,large=false){
     }
   }
   for(const obj of world){
-    if(obj.k==='rift'){
+    if(obj.cacheIndex!=null){
+      if(obj.cacheIndex===s.cacheIndex)pin(obj,'#ffdc66',large?14:8,String(s.cacheIndex+1))
+    }else if(obj.k==='rift'){
       const i=obj.gateIndex
       if(log.found.includes(i))pin(obj,log.closed.includes(i)?'#aeb6ae':portals[i].color,large?18:12,log.closed.includes(i)?'✓':portals[i].rank)
     }else if(revealed(obj)){
@@ -2123,7 +2203,7 @@ function drawSurvey(el,large=false){
     if(obj.k==='altar'&&!isSealed())pin(obj,'#ff916c',large?15:9,'!')
   }
   for(const e of enemies)if(e.hp>0&&dist(h,e)<13)pin(e,'#ff6254',large?7:5)
-  if(!currentGate()&&s.b.inn)pin(center,'#ffcd62',large?13:6,'✦')
+  if(!currentGate()&&s.b.inn&&!searching())pin(center,'#ffcd62',large?13:6,'✦')
   if(h.waypoint)pin(h.waypoint,'#ffd764',large?14:8,'+')
   pin(h,'#fffaf0',large?11:8)
   ctx.restore()
@@ -2139,7 +2219,7 @@ function regionChart(){
   sheet((currentGate()?.name||map.name)+' · '+coverage()+'%',()=>
     row(localThreat(h).name+' · '+rateThreat(localThreat(h).level))+'<canvas id="survey" width="640" height="640" aria-label="Exploration map"></canvas>'+
     sub('Tap to mark a route · White hero · Red foes · Gold chests · Blue villagers · Green plants and trees · Grey stone')+
-    (!currentGate()&&s.b.inn?btn('Heart of the realm · '+litStones(h.land).length+'/3',()=>markRoute(center),'gold'):'')+
+    (!currentGate()&&s.b.inn&&!searching()?btn('Heart of the realm · '+litStones(h.land).length+'/3',()=>markRoute(center),'gold'):'')+
     (currentGate()?row('Purple resources · Orange altar')+btn('Mark altar',()=>markRoute({x:0,y:-22})):
     gatesFor(h.land).map(i=>{
       const gate=portals[i]
@@ -2203,6 +2283,7 @@ function guideInn(){
   if(rescued)ui.dataset.returnLesson='yes'
 }
 function fieldTask(){
+  if(searching())return trailTask()
   if(h.ritual)return ritualText(h.ritual)
   if(h.journey&&s.b.inn&&!currentGate()&&!regionLog(h.land).restored&&litStones(h.land).length===3)
     return 'Ritual ready · '+ceil(dist(h,center))+' m to centre'
@@ -2278,7 +2359,7 @@ function atlas() {
     futureRealms.map(name=>'<div class="sealedLeaf"><span>'+name+sub('Sealed')+'</span></div>').join('')+
     each(MAPS,(k,v)=>{
     const locks=travelLocks(k);
-    return btn('<span>'+v.name+sub(locks.length?'Locked':!s.b.inn?'Rescue trail':regionLog(k).restored?'✦ Restored':litStones(k).length===3?'Ritual ready':litStones(k).length+'/3 stones')+'</span>',()=>{
+    return btn('<span>'+v.name+sub(locks.length?'Locked':!s.b.inn?'Rescue trail':searching()?'Lost weapons':regionLog(k).restored?'✦ Restored':litStones(k).length===3?'Ritual ready':litStones(k).length+'/3 stones')+'</span>',()=>{
       if(!locks.length)return prepare(k);
       sheet(v.name,()=>realmBanner(k)+row(locks.join('<br>'))+btn('Back to Yggdrasil',atlas),atlas);
     },'leaf '+k+(s.regions?.[k]?.restored?' awakened':litStones(k).length===3?' calling':!locks.length&&k!=='forest'?' budding':''));
@@ -2290,6 +2371,7 @@ function realmBanner(k){
 function travelLocks(k){
   if(k==='forest')return [];
   if(!s.b.inn)return ['Rebuild the Inn'];
+  if(searching())return ['Find the lost weapons'];
   const prior=k==='pass'?'fen':'forest'
   return s.legacyRoads?.[k]||s.regions?.[prior]?.restored?[]:['Restore '+MAPS[prior].name+' by defeating the '+guardians[prior].name]
 }
@@ -2300,6 +2382,10 @@ const fieldKits = {
 };
 function prepare(k, meals = [], kit='scout', route=null) {
   if(travelLocks(k).length)return atlas();
+  if(searching())return sheet('The lost weapons',()=>realmBanner(k)+growthRow()+
+    row(trailTask()+sub('Every third swing pushes foes back. Keep moving between hits, then search the marked chest. Every find restores 32% health and survives defeat.'))+
+    btn('Set out · Wooden stick',()=>start(k,meals,'scout'),'gold')+
+    s.pantry.map((meal,i)=>btn((meals.includes(i)?'✓ ':'')+D[meal.k].name+sub(D[meal.k].t),()=>prepare(k,meals.includes(i)?[]:[i]))).join(''),atlas)
   if(!s.b.inn)return sheet('Forest Valley',()=>realmBanner(k)+growthRow()+
     row(s.rescued.length?'Gather supplies for the Inn':'Rescue Marta, the missing cook'+sub('Follow the gold diamond to the brass key, then stand beside Marta’s cage to unlock it.'))+
     row(costText(B.inn.cost[0])+sub('Stand near trees and rocks to gather. Tap Horn to go home at any time.'))+
@@ -2393,12 +2479,16 @@ function start(land, meals, kit="scout", route=null) {
     roll: learn("insight") ? 2 : 0,
     free: [],
     gone: [],
-    captives: map.villagers.filter(k=>!has(k)&&(s.b.inn||k==='marta')).slice(0,2),
+    captives: searching()?[]:map.villagers.filter(k=>!has(k)&&(s.b.inn||k==='marta')).slice(0,2),
     stats: heroStats(s.gear),
   };
   s.growth.best=max(s.growth.best,s.growth.lv+Math.floor(vals(s.gear).reduce((n,it)=>n+(GEAR[it?.k]?.lv||0),0)/3))
   h.belt=potionStock()[s.belt]?s.belt:null;
-  h.companion=s.b.inn?s.town.pet:null;
+  h.companion=s.b.inn&&!searching()?s.town.pet:null;
+  if(searching()){
+    const site=weaponCamps[s.cacheIndex]
+    if(site)h.waypoint={x:site.x,y:site.y,size:1}
+  }
   h.training=s.town.friends[h.companion];
   if(h.companion==='bear')h.stats.armor+=3;
   if(h.companion==='fox')h.stats.magnet+=.2;
@@ -2420,6 +2510,7 @@ function start(land, meals, kit="scout", route=null) {
   resume();
   if(h.rescueTrail){guideInn();return say(s.rescued.length?'Gather supplies by the gold diamond':'Follow the gold diamond to Marta’s key')}
   if(litStones(land).length===3&&!regionLog(land).restored)return say('At the sapling · Tap Begin ritual when ready')
+  if(searching())return say('Defeat the guards by the golden chest')
   say(fieldKits[kit].name+" packed · "+(h.waypoint?"Follow the gold waypoint":"Tap the compass for routes"));
 }
 function finish(dead) {
@@ -2460,7 +2551,7 @@ function finish(dead) {
   g.xp += xp;
   while (g.lv < 20 && g.xp >= classNeed(g.lv)) g.xp -= classNeed(g.lv++);
   trip = null;
-  if(!s.b.inn&&s.rescued.length)notes.push(can(B.inn.cost[0])?'Tap the Inn ruins to rebuild and open the portals.':'Visit Forest Valley again for the remaining supplies.');
+  if(!s.b.inn&&s.rescued.length)notes.push(can(B.inn.cost[0])?'Rebuild the Inn to learn where the weapons are hidden.':'Visit Forest Valley again for the remaining supplies.');
   const beforeLevel=s.town.level;
   check();
   if(s.town.level>beforeLevel)notes.push('Town advanced · '+settlements[s.town.level-1]);
@@ -2668,6 +2759,7 @@ function collect(dt) {
   interaction = null;
   for (let o of world) {
     if (o.done) continue;
+    if(o.cacheIndex!=null){searchCache(o,dt);continue}
     if(o.v){rescueStep(o,dt);continue}
     if(o.k!=="event"&&!o.time&&(abs(o.x-h.x)>6||abs(o.y-h.y)>6))continue;
     let d = dist(h, o);
@@ -2789,6 +2881,7 @@ function upgrade() {
     let n = h.weapons[k] || 0;
     if (
       (v.cls && v.cls != s.hero) ||
+      (k==='wolf' && !n && !s.town.friends.petwolf) ||
       (v.research && !learn(v.research)) ||
       (!n && (s.hero==='wanderer'||keys(h.weapons).length >= 3))
     )
@@ -2961,7 +3054,8 @@ function wake() {
 }
 function hurt(e, dmg) {
   if(h.god||h.inv>0||h.wardUntil>h.t)return;
-  if(h.rescueTrail)dmg*=.65
+  if(h.rescueTrail)dmg*=.85
+  if(e.camp?.cacheIndex!=null)dmg*=.8
   if(e.mod==='Fierce')dmg*=1.25
   if(e.level)dmg*=1+.018*e.level
   h.inv=.52;
@@ -2970,6 +3064,10 @@ function hurt(e, dmg) {
     return;
   }
   if (random() < CLASSES[s.hero].block) {
+    if(s.hero==='warrior'){
+      h.counterUntil=h.t+2
+      h.cd.sword=0
+    }
     float(h, "Block");
     tone(510);
     Object.assign(e, at(e, angle(h, e), 2));
@@ -2986,6 +3084,11 @@ function hit(e, v, a = h) {
     n = (v.dmg+(v.source===CLASSES[s.hero].start[0]?s.growth.atk:0)) * (h.rageUntil>h.t?1.75:1) * (1 + h.stats.might) * (crit ? 2 : 1),
     m = M[e.k];
   cue(({sword:"blade",bow:"arrow",bolt:"spark",moon:"spark",shield:"blade",axe:"blade",thorn:"wood"})[v.source]);
+  if(v.source==='bow'){
+    const distance=dist(h,e)
+    if(distance<3)n*=.7
+    else if(distance>=5)n*=1.2
+  }
   e.hp -= n;
   e.flash = 0.085;
   e.recoilAngle=angle(a,e)
@@ -3057,7 +3160,7 @@ function projectile(a, t, v, bad = false) {
     bad,
     life: v.life || v.range / v.speed,
     duration: v.life || v.range / v.speed,
-    seen: new Set(),
+    seen: v.volley || new Set(),
     pierce: v.pierce || 0,
   });
 }
@@ -3093,6 +3196,39 @@ function weapon(k) {
   if(v.kind==='summon')v.speed*=1.5
   tuned.set(k,{level:n,area:h.stats.area,v})
   return v;
+}
+function meleeSwing(v,angleToEnemy){
+  if(v.source==='stick'){
+    h.stickHits=((h.stickHits||0)+1)%3
+    if(h.stickHits===0){
+      v={...v,knock:14,count:2,dmg:v.dmg*1.25}
+      float(h,'Shove','#ffe4a9')
+    }
+  }
+  const sword=v.source==='sword' && s.hero==='warrior'
+  const counter=sword && h.counterUntil>h.t
+  if(sword){
+    h.combo=(h.combo||0)+1
+    h.counterUntil=0
+  }
+  const finisher=sword && h.combo%3===0
+  const sweep=finisher || v.count>1
+  const damageScale=counter?1.8:finisher?1.55:1
+  const strike={...v,dmg:v.dmg*damageScale}
+  h.double=sweep
+  let connected=false
+  for(const enemy of enemies){
+    if(enemy.hp<=0 || dist(h,enemy)>v.range+M[enemy.k].r)continue
+    if(!sweep && cos(angleToEnemy-angle(h,enemy))<=-.16)continue
+    if(!clearPath(h,enemy))continue
+    hit(enemy,strike)
+    connected=true
+  }
+  if(!connected || (!finisher && !counter))return
+  if(finisher)heal(3)
+  cue('metal')
+  burst(h,1.6,'#ffe485')
+  float(h,counter?'Counter!':'Sweep!','#ffe597')
 }
 function attack(dt) {
   if(s.b.inn && h.companion){
@@ -3158,14 +3294,9 @@ function attack(dt) {
     }
     if(kind==="arc"||kind==="boomerang")cue("swing");
     if(kind==="spikes")cue("roots");
+    if(k==='bow')v={...v,volley:new Set()}
     if (kind == "arc") {
-
-      for (let b of enemies)
-        if (
-          dist(h, b) <= v.range + M[b.k].r &&
-          (v.count > 1 || cos(t - angle(h, b)) > -0.16)
-        )
-          hit(b, v);
+      meleeSwing(v,t)
     } else if (kind == "aura" || kind == "nova")
       area(h, v.area, v, kind == "nova" ? "#7defff" : "#ff9935");
     else
@@ -3238,7 +3369,7 @@ function attack(dt) {
       if (b.life <= 0) area(b, v.area, v);
     } else
       for (let e of enemies)
-        if (!b.seen.has(e) && dist(e, b) < (v.area || 0.46) + M[e.k].r) {
+        if (e.hp>0 && !b.seen.has(e) && dist(e, b) < (v.area || 0.46) + M[e.k].r) {
           b.seen.add(e);
           if (v.boom) area(b, v.boom, v);
           else hit(e, v, b);
@@ -3483,7 +3614,7 @@ function townFigures(width,height){
  })
  oval(mid,baseline,unit*.046,unit*.013,'#48251682',1.5,'#ffe482')
  heroPose(mid,baseline,unit*.034)
- if(!s.b.inn)return
+ if(!s.b.inn||searching())return
  const size=unit*(s.town.pet==='bear'?.081:.058)
  c.save();c.translate(mid+unit*.073,baseline);c.scale(-1,1)
  draw(c,s.town.pet,0,0,size*(1+.016*sin(clock*3)))
@@ -3539,7 +3670,7 @@ function villageHUD(){
  }
  $('menu').onclick=pause
  $('resident').onclick=$('use').onclick=()=>characterSheet()
- $('task').onclick=goals
+ $('task').onclick=()=>searching()?trailIntro():goals()
  updateHud()
 }
 function greenScene(){
@@ -3613,7 +3744,7 @@ function greenScene(){
    el.style.cssText='left:'+(x-baseSize/2)+'px;top:'+(y-baseSize)+'px;width:'+baseSize+'px;height:'+(baseSize+17)+'px'
   }
   const needed=k==='garden'?2:k==='tower'?3:1;
-  const locked=!lv&&(s.town.level<needed||k==='forge'&&!s.b.inn||k==='inn'&&!s.rescued.length)
+  const locked=!lv&&(s.town.level<needed||k==='forge'&&(!s.b.inn||searching())||k==='inn'&&!s.rescued.length)
   const name=B[k].name+(lv?' · '+lv:'')
   if(el.firstChild.textContent!==name)el.firstChild.textContent=name
   el.classList.toggle('barred',locked)
@@ -3762,6 +3893,7 @@ function updateHud() {
     if($('top').dataset.resources!=resources){$('top').dataset.resources=resources;$('top').innerHTML=resources}
 
   }
+  if(!trip&&searching())task=trailTask()
   if($("task").textContent!==task)$("task").textContent=task;
 }
 function interact() {
@@ -4385,7 +4517,7 @@ function render() {
     c.fillRect(0,0,w,H);
   }
   c.restore();
-  if(h.journey&&s.b.inn&&!currentGate())drawHeart(ox,oy,z)
+  if(h.journey&&s.b.inn&&!searching()&&!currentGate())drawHeart(ox,oy,z)
   let f = h.journey ? (currentGate() ? .39 : 0) : h.t / map.bossAt,
     night = clamp((f - 0.2) * 1.2, 0, 0.66);
   visible.length=marks.length=healthRows.length=0;
@@ -4415,6 +4547,7 @@ function render() {
             : k == "event"
               ? "#e498ff"
               : null;
+    if(o.cacheIndex!=null&&o.cacheIndex===s.cacheIndex)glow(x,y-z,2.5*z,'#ffd040a8')
     if (col&&(!h.journey||k==="altar"||revealed(o))) marks.push([o, col]);
     if (x < -z * 4 || x > w + z * 4 || y < -20 || y > H + z * 7) continue;
     if (o.fight) oval(x, y, z * 4, v * 4, "#ce81ff36", 3, "#f0adff");
