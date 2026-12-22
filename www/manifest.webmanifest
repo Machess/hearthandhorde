@@ -1,0 +1,1 @@
+{"name":"Hearth & Horde","short_name":"Hearth","display":"standalone","start_url":"./","orientation":"portrait","theme_color":"#211632","background_color":"#211632","icons":[{"src":"192.png","sizes":"192x192","type":"image/png"},{"src":"512.png","sizes":"512x512","type":"image/png"},{"src":"maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
