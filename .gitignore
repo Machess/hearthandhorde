@@ -1,0 +1,4 @@
+/Hearth-and-Horde-*.html
+node_modules/
+__pycache__/
+.DS_Store
